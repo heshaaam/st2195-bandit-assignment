@@ -1,0 +1,305 @@
+---
+title: "Multi-Armed Bandit: Epsilon-Greedy Algorithm"
+author: "Mohamed Alnooh"
+student_id: "00098961"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+    theme: cosmo
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE, fig.width = 12, fig.height = 6)
+```
+
+# Introduction
+
+This R Markdown document implements the Epsilon-Greedy algorithm for the Multi-Armed Bandit problem. The goal is to optimize click-through rates (CTR) by balancing exploration (trying random ads) and exploitation (showing the best-performing ad).
+
+```{r load-libraries}
+# Load required libraries
+library(ggplot2)
+library(gridExtra)
+library(reshape2)
+
+# Set random seed for reproducibility
+set.seed(42)
+```
+
+# Algorithm Implementation
+
+The `run_bandit` function implements the Epsilon-Greedy algorithm with the following steps:
+
+1. Initialize K=5 arms with true probabilities [0.10, 0.50, 0.20, 0.05, 0.30]
+2. For each of N steps:
+   - With probability ε: explore (choose random arm)
+   - With probability 1-ε: exploit (choose best arm)
+3. Update estimates using incremental mean formula
+
+```{r run-bandit-function}
+run_bandit <- function(epsilon, n_steps) {
+  #' Run the Epsilon-Greedy Multi-Armed Bandit algorithm
+  #'
+  #' @param epsilon Exploration rate (probability of choosing random arm)
+  #' @param n_steps Number of iterations/users to simulate
+  #'
+  #' @return A list containing:
+  #'   - rewards: vector of rewards at each step
+  #'   - cumulative_avg: cumulative average reward
+  #'   - Q: final estimated probabilities
+  #'   - N_arm: count of times each arm was pulled
+  #'   - arm_history: history of which arm was chosen at each step
+
+  # Setup: Define true probabilities for K=5 arms
+  K <- 5
+  true_probs <- c(0.10, 0.50, 0.20, 0.05, 0.30)
+
+  # Initialization
+  Q <- rep(0, K)  # Estimated probabilities
+  N_arm <- rep(0, K)  # Count of times each arm was pulled
+
+  # Storage for results
+  rewards <- numeric(n_steps)
+  arm_history <- integer(n_steps)
+
+  # Main loop: Iterate through N users
+  for (i in 1:n_steps) {
+    # Generate random number for exploration/exploitation decision
+    u <- runif(1, 0, 1)
+
+    # Conditional Decision
+    if (u < epsilon) {
+      # Explore: Choose random arm (note: R uses 1-based indexing)
+      chosen_arm <- sample(1:K, 1)
+    } else {
+      # Exploit: Choose arm with highest estimated probability
+      chosen_arm <- which.max(Q)
+    }
+
+    # Simulate Reward: Bernoulli trial based on true probability
+    reward <- rbinom(1, 1, true_probs[chosen_arm])
+
+    # Update count for chosen arm
+    N_arm[chosen_arm] <- N_arm[chosen_arm] + 1
+
+    # Update estimated probability using incremental mean formula
+    Q[chosen_arm] <- Q[chosen_arm] + (1 / N_arm[chosen_arm]) * (reward - Q[chosen_arm])
+
+    # Store results
+    rewards[i] <- reward
+    arm_history[i] <- chosen_arm
+  }
+
+  # Calculate cumulative average reward
+  cumulative_avg <- cumsum(rewards) / (1:n_steps)
+
+  return(list(
+    rewards = rewards,
+    cumulative_avg = cumulative_avg,
+    Q = Q,
+    N_arm = N_arm,
+    arm_history = arm_history
+  ))
+}
+```
+
+# Part A: Implementation and Visualization
+
+Run the simulation with N=10,000 steps and ε=0.1, then visualize the cumulative average reward.
+
+```{r part-a-run}
+# Run the bandit algorithm
+N <- 10000
+epsilon <- 0.1
+
+results <- run_bandit(epsilon = epsilon, n_steps = N)
+
+# Display final estimates
+cat("True Probabilities: [0.10, 0.50, 0.20, 0.05, 0.30]\n")
+cat("Estimated Probabilities (Q):", round(results$Q, 4), "\n")
+cat("Times each arm was pulled:", results$N_arm, "\n")
+cat(sprintf("Final cumulative average reward: %.4f\n", results$cumulative_avg[N]))
+```
+
+```{r part-a-plot}
+# Visualization: Cumulative Average Reward
+plot_data <- data.frame(
+  iteration = 1:N,
+  cumulative_avg = results$cumulative_avg
+)
+
+ggplot(plot_data, aes(x = iteration, y = cumulative_avg)) +
+  geom_line(color = "blue", linewidth = 1) +
+  geom_hline(yintercept = 0.50, color = "red", linetype = "dashed", linewidth = 1) +
+  annotate("text", x = N * 0.8, y = 0.52, label = "Theoretical Maximum (0.50)",
+           color = "red", size = 4) +
+  labs(
+    title = "Epsilon-Greedy Algorithm: Cumulative Average Reward Over Time",
+    subtitle = sprintf("ε = %.2f, N = %d", epsilon, N),
+    x = "Iteration Number",
+    y = "Cumulative Average Reward"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(size = 15, face = "bold"),
+    plot.subtitle = element_text(size = 12),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10)
+  )
+
+cat(sprintf("\nThe algorithm converged to approximately %.4f\n", results$cumulative_avg[N]))
+cat(sprintf("This is %.1f%% of the theoretical maximum.\n",
+            (results$cumulative_avg[N] / 0.50) * 100))
+```
+
+# Part B: Parameter Analysis (Explore-Exploit Tradeoff)
+
+Compare three different epsilon values:
+
+- ε = 0.01 (Greedy)
+- ε = 0.1 (Balanced)
+- ε = 0.5 (Random)
+
+```{r part-b-run}
+# Run experiments with different epsilon values
+epsilons <- c(0.01, 0.1, 0.5)
+results_list <- list()
+
+for (eps in epsilons) {
+  cat(sprintf("Running experiment with ε=%.2f...\n", eps))
+  results_list[[as.character(eps)]] <- run_bandit(epsilon = eps, n_steps = N)
+  cat(sprintf("  Final cumulative average: %.4f\n",
+              results_list[[as.character(eps)]]$cumulative_avg[N]))
+  cat(sprintf("  Estimated Q: %s\n",
+              paste(round(results_list[[as.character(eps)]]$Q, 4), collapse = ", ")))
+  cat("\n")
+}
+```
+
+```{r part-b-combined-plot}
+# Combined Plot: Overlay all three epsilon values
+plot_data_combined <- data.frame()
+
+for (eps in epsilons) {
+  temp_df <- data.frame(
+    iteration = 1:N,
+    cumulative_avg = results_list[[as.character(eps)]]$cumulative_avg,
+    epsilon = sprintf("ε=%.2f", eps)
+  )
+  plot_data_combined <- rbind(plot_data_combined, temp_df)
+}
+
+# Add labels for better legend
+plot_data_combined$epsilon_label <- factor(
+  plot_data_combined$epsilon,
+  levels = c("ε=0.01", "ε=0.10", "ε=0.50"),
+  labels = c("ε=0.01 (Greedy)", "ε=0.10 (Balanced)", "ε=0.50 (Random)")
+)
+
+ggplot(plot_data_combined, aes(x = iteration, y = cumulative_avg, color = epsilon_label)) +
+  geom_line(linewidth = 1.2, alpha = 0.8) +
+  geom_hline(yintercept = 0.50, color = "red", linetype = "dashed", linewidth = 1.5) +
+  annotate("text", x = N * 0.7, y = 0.52, label = "Theoretical Maximum (0.50)",
+           color = "red", size = 4) +
+  scale_color_manual(values = c("blue", "green", "orange")) +
+  labs(
+    title = "Explore-Exploit Tradeoff: Comparison of Different ε Values",
+    x = "Iteration Number",
+    y = "Cumulative Average Reward",
+    color = "Epsilon Value"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(size = 15, face = "bold"),
+    axis.title = element_text(size = 13),
+    axis.text = element_text(size = 10),
+    legend.position = "bottom",
+    legend.title = element_text(size = 12),
+    legend.text = element_text(size = 11)
+  ) +
+  ylim(0, 0.55)
+```
+
+# Analysis of Results
+
+## 1. Which value converges to the optimal solution fastest?
+
+**Answer:** ε=0.01 (Greedy) converges fastest to a high reward value in the early iterations. This is because it exploits the current best arm more frequently (99% of the time), allowing it to quickly identify and stick with high-performing arms. However, this fast convergence comes with a risk: if it doesn't explore enough early on, it might converge to a suboptimal arm.
+
+## 2. Which value achieves the highest long-term stability?
+
+**Answer:** ε=0.1 (Balanced) achieves the highest long-term stability and overall performance. It strikes an optimal balance between exploration and exploitation:
+
+- It explores enough (10% of the time) to reliably discover the best arm (arm 2 with probability 0.50)
+- It exploits enough (90% of the time) to maximize rewards once the best arm is identified
+- The cumulative average reward converges close to the theoretical maximum of 0.50
+
+## 3. Does high ε (0.5) prevent the algorithm from reaching the theoretical maximum? Why?
+
+**Answer:** Yes, ε=0.5 (Random) prevents the algorithm from reaching the theoretical maximum. Here's why:
+
+- With ε=0.5, the algorithm explores 50% of the time, choosing random arms regardless of their estimated performance
+- This means that even after identifying the best arm, it only exploits it 50% of the time
+- The other 50% of the time, it pulls random arms with lower probabilities (0.10, 0.20, 0.05, 0.30)
+- The expected reward from random exploration is: (0.10 + 0.50 + 0.20 + 0.05 + 0.30) / 5 = 0.23
+- Therefore, the maximum achievable average with ε=0.5 is approximately: 0.5 × 0.50 + 0.5 × 0.23 = 0.365
+- This over-exploration prevents convergence to the optimal solution and results in lower long-term rewards
+
+## Key Takeaway
+
+The epsilon parameter controls the explore-exploit tradeoff:
+
+- **Too low (ε=0.01)**: Risk of premature convergence to suboptimal solutions
+- **Optimal (ε=0.1)**: Good balance, reliable convergence to near-optimal performance
+- **Too high (ε=0.5)**: Excessive exploration prevents achieving maximum potential rewards
+
+```{r arm-selection-frequency}
+# Additional visualization: Arm selection frequency
+par(mfrow = c(1, 3))
+
+colors <- c('#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd')
+
+for (eps in epsilons) {
+  arm_counts <- results_list[[as.character(eps)]]$N_arm
+
+  barplot(
+    arm_counts,
+    names.arg = 0:4,
+    col = colors,
+    main = sprintf("ε=%.2f: Arm Selection Frequency", eps),
+    xlab = "Arm Index",
+    ylab = "Times Selected",
+    ylim = c(0, max(arm_counts) * 1.1)
+  )
+
+  # Add counts on top of bars
+  text(
+    x = seq(0.7, by = 1.2, length.out = 5),
+    y = arm_counts + max(arm_counts) * 0.03,
+    labels = as.integer(arm_counts),
+    pos = 3,
+    cex = 0.9
+  )
+}
+
+par(mfrow = c(1, 1))
+
+cat("\nTrue Probabilities: [0.10, 0.50, 0.20, 0.05, 0.30]\n")
+cat("Note: Arm 1 (index 1) has the highest true probability (0.50) and should be selected most often.\n")
+```
+
+# Conclusion
+
+This project successfully implemented the Epsilon-Greedy algorithm for the Multi-Armed Bandit problem. The analysis demonstrates:
+
+1. The importance of balancing exploration and exploitation
+2. How the epsilon parameter directly impacts convergence speed and long-term performance
+3. That ε=0.1 provides an effective balance for this problem, achieving near-optimal performance
+
+The algorithm successfully learns to identify the best-performing arm (arm 2 with true probability 0.50) and converges toward the theoretical maximum reward.
+
+---
+
+**End of Report**
