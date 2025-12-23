@@ -1,0 +1,186 @@
+---
+title: "bandit_solution"
+output: html_document
+date: "2025-12-21"
+---
+**Alhanoof Mohamed Sahwan**
+
+**STU-00114300**
+
+## (1) Scenario and Logic:
+The scenario involves optimising click-through rates (CTR) for a website through advertisements. There are 5 different versions of the ad and the one that **maximises CTR** will be used.
+
+**Exploration** involves trying random ads to gather data while **Exploitation** is simply showing the ad that looks best at the moment.
+
+A good method to visualise this is **the Epsilon-Greedy algorithm**.
+
+## (2) Algorithm and Setup:
+- We need to simulate **N users** visiting the site. We define k = 5 ads and assign a true probability to each ad.
+
+- Then, two arrays will be created: **Q** for the probability of each arm being chosen (ad being chosen) and **Narm** to count each time each arm is picked (ad is clicked). These will be initilised to zero.
+
+- A random number is then generated. This number will go through a **conditional function** where epsilon is defined as the probability of exploration. A bernoulli trial is then simulated to support this.
+
+- Finally, we update the estimated probability Q.
+
+**Firstly, we need to define the function that will run the algorithm.**
+
+```{r}
+run_bandit <- function(epsilon, n_steps) {
+      true_prob <- c(0.10, 0.50, 0.20, 0.05, 0.30)
+      k <- length(true_prob)
+      
+      #Initialise Q and Narm using k and rewards using n_steps.
+      #Q and Narm relate to ads, rewards relates to users.
+      #rep will create a vector that will repeat a value a certain number of times.
+      Q <- rep(0,k)
+      Narm <- rep(0,k)
+      rewards <- rep(0, n_steps)
+      
+      #Start the iteration.
+      for (i in 1:n_steps) {
+        u <- runif(1) #this generates a random number between 0 and 1.
+        
+        #Define the condition.
+        if (u < epsilon) {
+          arm <- sample(k, 1) #exploration.
+        } else {
+          arm <- which.max(Q) #exploitation.
+          #we need which.max because it returns the index position of the maximum of the vector.
+          #this is unlike max which returns the value of the maximum in the vector.
+        }
+      
+        #Simulate the rewards using bernoulli.
+        #This shows whether or not the user pulled the arm ie. clicked the ad.
+        #Here we used binomial and set the number of trials to 1.
+        reward <- rbinom(1, 1, true_prob[arm])
+        
+        #Update the estimates.
+        Narm[arm] <- Narm[arm] + 1 #adds 1 to the count each time an ad is chosen.
+        Q[arm] <- Q[arm] + (1 / Narm[arm]) * (reward - Q[arm])
+        rewards[i] <- reward
+      }
+      
+      #Finally, calculate the cumulative average reward.
+      #Total clicks / number of users till now.
+      cumulative_average_reward <- cumsum(rewards) / (1:n_steps)
+      return(cumulative_average_reward)
+      
+}
+```
+
+## (3) Part A:
+- We need to run the simulation with N = 10,000 and Epsilon = 0.1.
+
+- Then we need to visualise the cumulative average reward setting the x-axis as the iteration number and y as the average reward up to that point.
+
+- Finally, we check convergence.
+
+```{r}
+N <- 10000 #This is the same as n_steps
+epsilon <- 0.1
+
+average_reward <- run_bandit(0.1, 10000)
+
+#code to plot.
+#type argument specifies how data should be plotted whether lines, points etc.
+plot(average_reward, type ="l", col = "red",
+     xlab = "Iteration Number",
+     ylab = "Cumulative Average Reward",
+     main = "Epsilon-Greedy Algorithm")
+
+abline(h = 0.5, col = "blue", lty = 2)
+```
+
+## (4) Part B:
+- We need to run the experiment again with different values of epsilon.
+
+- Then we make a combine cumulative average rewards plot.
+
+- Finally, we analyse the following:
+1. Which value converges to the optimal solution fastest?
+2. Which value achieves the highest long-term stability?
+3. Does a high epsilon (0.5) prevent the algorithm from ever reaching the theoretical maximum? Why?
+
+```{r}
+N <- 10000
+
+#Where epsilon = 0.01 (greedy)
+epsilon = 0.01
+average_reward1 <- run_bandit(0.01, 10000)
+
+#Where epsilon = 0.1 (balanced)
+epsilon = 0.1
+average_reward2 <- run_bandit(0.1, 10000)
+
+#Where epsilon = 0.5 (random)
+epsilon = 0.5
+average_reward3 <- run_bandit(0.5, 10000)
+
+#code for plot.
+#plot should only be used once else you will have three different graphs.
+plot(average_reward1, type ="l", col = "blue",
+     xlab = "Iteration Number",
+     ylab = "Cumulative Average Reward",
+     main = "Epsilon-Greedy Algorithm")
+
+lines(average_reward2, col = "orange")
+lines(average_reward3, col = "green")
+
+abline(h = 0.5, col = "red", lty = 2)
+
+legend("bottomright",
+       legend = c("e = 0.01", "e = 0.1", "e = 0.5", "Theoretical max. prob."),
+       col = c("blue", "orange", "green", "red"),
+       lty = c(1, 1, 1, 2),
+       cex = 0.8)
+```
+
+**1. Which value converges to the optimal solution fastest?**
+
+- In this case, e = 0.1 is the value that converges the fastest. We can see that it is the fastest to approach the theoretical maximum probability.
+
+- e = 0.5 did have a sudden spike, however, it ended up lagging by the end most likely due to the high nature of exploration compared to exploitation. 
+
+**2. Which value achieves the highest long-term stability?**
+
+- The value that achieves the highest long term stability is e = 0.01. However, in this case, e = 0.1 is a close contender with the two practically meeting towards the end.
+
+- It is also worth mentioning that epsilon = 0.01 will prefer exploitation which means that once the algorithm recognises the best arm, it will consistently choose it in order to maximise the average cumulative reward.
+
+**3. Does the high epsilon (0.5) prevent the algorithm from ever reaching the theoretical maximum? Why?**
+
+- Epsilon is the probability of exploration which means that at a high epsilon like 0.5, the algorithm will explore 50% of the time, regardless of whether or not it learns which arm maximises rewards. This ends up preventing the cumulative average rewards from reaching the theoretical maximum because the algorithm will not choose the arm that maximises rewards every time.
+
+## (5) Algorithm Without Comments
+```{r}
+run_bandit <- function(epsilon, n_steps) {
+      true_prob <- c(0.10, 0.50, 0.20, 0.05, 0.30)
+      k <- length(true_prob)
+      
+      Q <- rep(0,k)
+      Narm <- rep(0,k)
+      rewards <- rep(0, n_steps)
+      
+      for (i in 1:n_steps) {
+        u <- runif(1)
+        
+        if (u < epsilon) {
+          arm <- sample(k, 1)
+        } else {
+          arm <- which.max(Q)
+          
+        }
+      
+        reward <- rbinom(1, 1, true_prob[arm])
+        
+        Narm[arm] <- Narm[arm] + 1
+        Q[arm] <- Q[arm] + (1 / Narm[arm]) * (reward - Q[arm])
+        rewards[i] <- reward
+      }
+      
+      cumulative_average_reward <- cumsum(rewards) / (1:n_steps)
+      return(cumulative_average_reward)
+      
+}
+```
