@@ -1,0 +1,91 @@
+---
+title: "bandit_solution"
+output: html_document
+date: "2026-01-01"
+---
+
+```{r bandit-solution}
+run_bandit <- function(epsilon, n_steps) {
+  true_probs <- c(0.1, 0.5, 0.2, 0.05, 0.3)  #defined method
+  K <- length(true_probs)
+  
+Q <- rep(0, K)          # estimated CTRs
+N_arm <- rep(0L, K)     # number of pulls per arm
+total_reward <- 0
+cum_avg <- numeric(n_steps)
+  
+ for (i in 1:n_steps) {          #iteration
+    u <- runif(1)
+    
+    if (u < epsilon) {
+      arm <- sample(1:K, 1)       # explore
+    } else {
+      arm <- which.max(Q)          # exploit
+    }
+    
+reward <- rbinom(1, 1, true_probs[arm])
+    
+N_arm[arm] <- N_arm[arm] + 1
+Q[arm] <- Q[arm] + (reward - Q[arm]) / N_arm[arm]
+    
+total_reward <- total_reward + reward
+ cum_avg[i] <- total_reward / i
+  }
+  
+  return(cum_avg)
+}
+
+# Running simulation
+n_steps <- 10000     
+epsilon <- 0.1
+cum_avg <- run_bandit(epsilon, n_steps)
+
+# Plot cumulative average reward
+plot(1:n_steps, cum_avg, type="l",
+     xlab="Iteration", ylab="Average Reward",
+     main="Epsilon-Greedy Bandit (R, ε=0.1)",
+     ylim=c(0, 0.55))
+abline(h=0.5, col="red", lty=2)
+legend("bottomright", legend=c("Cumulative Average Reward","Theoretical Maximum (0.5)"),
+       col=c("black","red"), lty=c(1,2))
+
+
+epsilons <- c(0.01, 0.1, 0.5)
+results <- lapply(epsilons, run_bandit, n_steps = n_steps)
+
+plot(results[[1]], type="l", ylim=c(0,0.55),
+     xlab="Iteration", ylab="Cumulative Average Reward",
+     main="Explore-Exploit Tradeoff (R)")
+lines(results[[2]], col="blue")
+lines(results[[3]], col="green")
+abline(h=0.5, lty=2)
+
+legend("bottomright",
+       legend=c("ε=0.01","ε=0.1","ε=0.5","Optimal CTR"),
+       col=c("black","blue","green","black"), lty=c(1,1,1,2))
+
+#Questions:
+
+#1.Which value converges to the optimal solution fastest?
+  
+#2.Which value achieves the highest long-term stability?
+  
+#3.Does a high epsilon (0.5) prevent the algorithm from ever reaching the theoretical maximum? Why?
+  
+#Answers:
+  
+#Q1 - e = 0.1 balanced coverages fatsest raising above 0.45 by ~2000 iterations to identify the best arm.
+
+#Q2 - 0.01 (Greedy) a - In long-run, we want the almost always pick the best ad. b - 0.1 (Orange) exploeres 10% of the bad ads -- increases quickly and stays high and stable b- 0.01 (Blue) explores 1%, so once it knows the best ad, it picks it 99% and very close to 0.5 (theoretical maximum) c- 0.5 (Green) explores 50% of bad ads, it stays low the whole time and below other lines where epsilon is 0.1 and 0.01.
+
+#Q3 - Yes, when e = 0.5, the algorithm will always pick randomly 50% of the time. The other 4 ads will have average of 0.162. The long-term average = 50% * 0.5 (best) + 50% * 0.162 (random) = 0.331.
+#It can never get close to 0.5 because it keeps wasting half its choices on bad ads.
+```
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+
+
+
+
